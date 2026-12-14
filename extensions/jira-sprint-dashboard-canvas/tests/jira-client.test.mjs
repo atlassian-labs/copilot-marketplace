@@ -70,6 +70,21 @@ test("executes the session tool and paginates authoritative text without MCP App
     assert.equal(calls[1].arguments.nextPageToken, "page-2");
 });
 
+test("paginates when the search result arrives wrapped in a data envelope", async () => {
+    // Regression test for atlassian-labs/copilot-marketplace#7: with the
+    // search payload wrapped as { data: { issues, nextPageToken, isLast } },
+    // the token/isLast fields sit next to the issues instead of at the top
+    // level and pagination must still continue.
+    const { session, calls } = makeSession(async (_args, page) => success(page === 1
+        ? { data: { issues: [issue("DASH-1")], nextPageToken: "page-2", isLast: false } }
+        : { issues: [issue("DASH-2")], isLast: true }));
+    const result = await fetchOpenSprintIssues(session, identifiers);
+    assert.deepEqual(result.issues.map(({ key }) => key), ["DASH-1", "DASH-2"]);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].arguments.nextPageToken, "page-2");
+    assert.equal(result.partial, false);
+});
+
 test("uses the first exact search match and its offered model name", async () => {
     const { session, calls } = makeSession();
     session.rpc.tools.getCurrentMetadata = async () => ({
