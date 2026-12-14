@@ -3,6 +3,7 @@ import { createCanvas, CanvasError, joinSession } from "@github/copilot-sdk/exte
 import {
     JiraDashboardError,
     fetchOpenSprintIssues,
+    parseCanvasInput,
     requireCanvasOpenInput,
 } from "./server/jira-client.mjs";
 import {
@@ -60,7 +61,7 @@ function normalizeSessionId(value) {
 
 function resolveCanvasIdentifiers(source) {
     const identifiers = requireCanvasOpenInput(source);
-    const projectId = normalizeProjectId(source?.projectId);
+    const projectId = normalizeProjectId(parseCanvasInput(source)?.projectId);
     return projectId ? { ...identifiers, projectId } : identifiers;
 }
 
@@ -268,14 +269,24 @@ const dashboardCanvas = createCanvas({
     displayName: "Jira Sprint Dashboard",
     description: "A live, read-only dashboard for Jira issues in currently open sprints.",
     inputSchema: {
-        type: "object",
-        additionalProperties: false,
-        required: ["cloudId", "siteUrl"],
-        properties: {
-            cloudId: { type: "string", minLength: 1 },
-            siteUrl: { type: "string", pattern: "^https://" },
-            projectId: { type: "string", minLength: 1 },
-        },
+        oneOf: [
+            {
+                type: "object",
+                additionalProperties: false,
+                required: ["cloudId", "siteUrl"],
+                properties: {
+                    cloudId: { type: "string", minLength: 1 },
+                    siteUrl: { type: "string", pattern: "^https://" },
+                    projectId: { type: "string", minLength: 1 },
+                },
+            },
+            {
+                // Some hosts serialize the open input before delivering it.
+                type: "string",
+                pattern: "^\\s*\\{",
+                description: "JSON-encoded { cloudId, siteUrl, projectId? } object.",
+            },
+        ],
     },
     actions: [
         {

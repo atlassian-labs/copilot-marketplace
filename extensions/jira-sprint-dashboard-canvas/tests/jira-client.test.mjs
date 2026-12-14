@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
 
-import { requireCanvasOpenInput } from "../server/jira-client.mjs";
+import { parseCanvasInput, requireCanvasOpenInput } from "../server/jira-client.mjs";
 
 let fetchOpenSprintIssues;
 let moduleId = 0;
@@ -50,6 +50,21 @@ test("normalizes and validates canvas site input", () => {
         () => requireCanvasOpenInput({ cloudId: "", siteUrl: "http://example.com" }),
         { code: "jira_canvas_input_missing" },
     );
+});
+
+test("accepts canvas open input delivered as a serialized JSON string", () => {
+    const serialized = JSON.stringify({ cloudId: "cloud-123", siteUrl: "https://example.atlassian.net" });
+    assert.deepEqual(requireCanvasOpenInput(`  ${serialized}`), identifiers);
+    assert.deepEqual(parseCanvasInput(serialized), { cloudId: "cloud-123", siteUrl: "https://example.atlassian.net" });
+    // Object input passes through unchanged.
+    assert.deepEqual(parseCanvasInput(identifiers), identifiers);
+});
+
+test("rejects canvas open input that is not a JSON object", () => {
+    for (const bad of ["cloud-123", "{not json", "[1,2]"]) {
+        assert.throws(() => parseCanvasInput(bad), { code: "jira_canvas_input_invalid" });
+    }
+    assert.throws(() => requireCanvasOpenInput('"cloud-123"'), { code: "jira_canvas_input_invalid" });
 });
 
 test("executes the session tool and paginates authoritative text without MCP Apps", async () => {

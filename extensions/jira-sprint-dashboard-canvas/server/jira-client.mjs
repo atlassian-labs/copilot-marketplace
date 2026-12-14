@@ -42,8 +42,9 @@ export function normalizeSiteOrigin(value) {
 }
 
 export function requireCanvasOpenInput(source) {
-    const cloudId = typeof source?.cloudId === "string" ? source.cloudId.trim() : "";
-    const siteUrl = normalizeSiteOrigin(source?.siteUrl);
+    const input = parseCanvasInput(source);
+    const cloudId = typeof input?.cloudId === "string" ? input.cloudId.trim() : "";
+    const siteUrl = normalizeSiteOrigin(input?.siteUrl);
     if (!cloudId || !siteUrl) {
         throw new JiraDashboardError(
             "jira_canvas_input_missing",
@@ -51,6 +52,32 @@ export function requireCanvasOpenInput(source) {
         );
     }
     return { cloudId, siteUrl };
+}
+
+// Some hosts deliver canvas open input as a serialized JSON string instead of
+// an object. Accept both shapes so validation cannot reject a well-formed input.
+export function parseCanvasInput(source) {
+    if (typeof source !== "string") return source;
+    const text = source.trim();
+    if (!text.startsWith("{")) {
+        throw new JiraDashboardError(
+            "jira_canvas_input_invalid",
+            "Canvas open input must be a JSON object.",
+        );
+    }
+    try {
+        const parsed = JSON.parse(text);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            throw new Error("Canvas open input parsed to a non-object value.");
+        }
+        return parsed;
+    } catch (error) {
+        throw new JiraDashboardError(
+            "jira_canvas_input_invalid",
+            "Canvas open input arrived as malformed JSON text.",
+            error,
+        );
+    }
 }
 
 function selectSearchTool(tools) {
