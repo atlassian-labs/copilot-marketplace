@@ -58,10 +58,16 @@ function normalizeSessionId(value) {
     return typeof value === "string" ? value.trim() : "";
 }
 
+function normalizeJql(value) {
+    return typeof value === "string" ? value.trim() : "";
+}
+
 function resolveCanvasIdentifiers(source) {
     const identifiers = requireCanvasOpenInput(source);
     const projectId = normalizeProjectId(source?.projectId);
-    return projectId ? { ...identifiers, projectId } : identifiers;
+    const jql = normalizeJql(source?.jql);
+    let resolved = jql ? { ...identifiers, jql } : identifiers;
+    return projectId ? { ...resolved, projectId } : resolved;
 }
 
 function annotateRowsWithSessions(rows, attachedSessions) {
@@ -243,6 +249,7 @@ async function loadFreshModel(identifiers) {
         identifiers.siteUrl,
         result.fetchedAt,
         result.partial,
+        result.scope,
     );
 }
 
@@ -274,7 +281,17 @@ const dashboardCanvas = createCanvas({
         properties: {
             cloudId: { type: "string", minLength: 1 },
             siteUrl: { type: "string", pattern: "^https://" },
-            projectId: { type: "string", minLength: 1 },
+            projectId: {
+                type: "string",
+                minLength: 1,
+                description: "Project key used to fall back to all open work when no open sprints exist.",
+            },
+            jql: {
+                type: "string",
+                minLength: 1,
+                maxLength: 2000,
+                description: "Optional custom JQL query. When provided, it replaces the open-sprint query.",
+            },
         },
     },
     actions: [
@@ -394,7 +411,8 @@ const dashboardCanvas = createCanvas({
                 if (!entry.attachedSessions) entry.attachedSessions = new Map();
                 const sameSite = entry.identifiers.cloudId === identifiers.cloudId
                     && entry.identifiers.siteUrl === identifiers.siteUrl
-                    && normalizeProjectId(entry.identifiers.projectId) === normalizeProjectId(identifiers.projectId);
+                    && normalizeProjectId(entry.identifiers.projectId) === normalizeProjectId(identifiers.projectId)
+                    && normalizeJql(entry.identifiers.jql) === normalizeJql(identifiers.jql);
                 if (!sameSite) entry.attachedSessions.clear();
                 entry.identifiers = identifiers;
                 entry.model = applyAttachedSessions(model, entry.attachedSessions);
@@ -410,7 +428,8 @@ const dashboardCanvas = createCanvas({
                 && identifiers
                 && existing.identifiers.cloudId === identifiers.cloudId
                 && existing.identifiers.siteUrl === identifiers.siteUrl
-                && normalizeProjectId(existing.identifiers.projectId) === normalizeProjectId(identifiers.projectId);
+                && normalizeProjectId(existing.identifiers.projectId) === normalizeProjectId(identifiers.projectId)
+                && normalizeJql(existing.identifiers.jql) === normalizeJql(identifiers.jql);
             if (isSameSite) {
                 existing.model = markDashboardStale(existing.model);
                 notifyRefresh(existing);

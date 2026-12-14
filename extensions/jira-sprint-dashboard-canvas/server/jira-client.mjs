@@ -240,7 +240,7 @@ function extractSearchPage(payload) {
     };
 }
 
-export async function fetchOpenSprintIssues(session, identifiers) {
+async function fetchIssuesByJql(session, identifiers, jql) {
     const issuesByKey = new Map();
     const seenCursors = new Set();
     let nextPageToken = null;
@@ -250,7 +250,7 @@ export async function fetchOpenSprintIssues(session, identifiers) {
     for (let page = 0; page < MAX_PAGES; page += 1) {
         const args = {
             cloudId: identifiers.cloudId,
-            jql: OPEN_SPRINT_JQL,
+            jql,
             fields: SEARCH_FIELDS,
             maxResults: PAGE_SIZE,
         };
@@ -291,4 +291,31 @@ export async function fetchOpenSprintIssues(session, identifiers) {
         partial,
         partialReason,
     };
+}
+
+const PROJECT_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+export async function fetchOpenSprintIssues(session, identifiers) {
+    const customJql = typeof identifiers?.jql === "string" ? identifiers.jql.trim() : "";
+    if (customJql) {
+        const result = await fetchIssuesByJql(session, identifiers, customJql);
+        return { ...result, scope: { jql: customJql, custom: true } };
+    }
+    const sprintResult = await fetchIssuesByJql(session, identifiers, OPEN_SPRINT_JQL);
+    const sprintScope = { jql: OPEN_SPRINT_JQL, sprintFallback: false };
+    if (sprintResult.issues.length > 0) {
+        return { ...sprintResult, scope: sprintScope };
+    }
+    // No open-sprint work: fall back to all open work in the project when the
+    // caller provided a project key, so teams that do not run on sprints still
+    // get a useful dashboard. See atlassian-labs/copilot-marketplace#6.
+    const projectKey = typeof identifiers?.projectId === "string"
+        ? identifiers.projectId.trim().toUpperCase()
+        : "";
+    if (!PROJECT_KEY_PATTERN.test(projectKey)) {
+        return { ...sprintResult, scope: sprintScope };
+    }
+    const fallbackJql = `project = ${projectKey} AND statusCategory != Done ORDER BY priority DESC, Rank ASC`;
+    const fallback = await fetchIssuesByJql(session, identifiers, fallbackJql);
+    return { ...fallback, scope: { jql: fallbackJql, sprintFallback: true, projectKey } };
 }
