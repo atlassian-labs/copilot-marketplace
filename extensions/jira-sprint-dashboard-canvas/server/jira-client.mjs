@@ -213,7 +213,16 @@ function firstArray(...values) {
     return values.find(Array.isArray);
 }
 
-function extractSearchPage(payload) {
+function extractSearchPage(rawPayload) {
+    // The search tool may return the search result wrapped in an envelope
+    // ({ data: { issues, nextPageToken, isLast } }); unwrap it so pagination
+    // fields that sit next to the issues are honored.
+    // See atlassian-labs/copilot-marketplace#7.
+    const payload = rawPayload?.data && typeof rawPayload.data === "object" && !Array.isArray(rawPayload.data)
+        && rawPayload.issues == null && rawPayload.nodes == null && rawPayload.items == null
+        && rawPayload.results == null && rawPayload.nextPageToken == null && rawPayload.isLast == null
+        ? rawPayload.data
+        : rawPayload;
     const issues = firstArray(
         payload?.issues?.nodes,
         payload?.issues,
