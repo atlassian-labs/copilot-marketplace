@@ -69,6 +69,26 @@ test("builds an allowlisted four-stat renderer model", () => {
     }
 });
 
+test("labels the dashboard scope from the fetch scope", () => {
+    const args = ["https://example.atlassian.net", "2026-08-17T00:00:00Z"];
+
+    const customJql = buildDashboardModel(
+        [], ...args, false, { jql: "project = DASH", custom: true });
+    assert.equal(customJql.context.mode, "Custom JQL");
+    assert.equal(customJql.context.scopeLabel, "Custom JQL: project = DASH");
+    assert.equal(customJql.quality.notice, "No Jira issues were returned for the custom JQL query.");
+
+    const fallback = buildDashboardModel(
+        [], ...args, false, { jql: "project = DASH", sprintFallback: true, projectKey: "DASH" });
+    assert.equal(fallback.context.mode, "Open work");
+    assert.equal(fallback.context.scopeLabel, "All open work in DASH (no open sprints found)");
+    assert.match(renderDashboardHtml(fallback), /No work to display/);
+
+    const sprints = buildDashboardModel([], ...args);
+    assert.equal(sprints.context.mode, "Open sprints");
+    assert.match(renderDashboardHtml(sprints), /No open-sprint work to display/);
+});
+
 test("renders risk and attention as an accessible linked table", () => {
     const model = buildDashboardModel(
         [sampleIssue()],

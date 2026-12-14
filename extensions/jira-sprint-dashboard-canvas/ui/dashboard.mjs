@@ -360,7 +360,7 @@ function completedByWorkingDay(issues, now) {
     } : null;
 }
 
-export function buildDashboardModel(rawIssues, siteUrl, fetchedAt, partial = false) {
+export function buildDashboardModel(rawIssues, siteUrl, fetchedAt, partial = false, scope = null) {
     const now = parseDate(fetchedAt) ?? Date.now();
     const normalized = (Array.isArray(rawIssues) ? rawIssues : [])
         .map((issue) => normalizeIssue(issue, siteUrl, now))
@@ -387,19 +387,32 @@ export function buildDashboardModel(rawIssues, siteUrl, fetchedAt, partial = fal
         .slice(0, 10);
 
     let notice = null;
+    const scopeInfo = scope && typeof scope === "object" ? scope : null;
+    const isCustomJql = scopeInfo?.custom === true;
+    const isSprintFallback = scopeInfo?.sprintFallback === true;
+    const scopeLabel = isCustomJql
+        ? `Custom JQL: ${scopeInfo.jql}`
+        : isSprintFallback
+            ? `All open work in ${scopeInfo.projectKey} (no open sprints found)`
+            : "All visible work items in currently open sprints";
+    const mode = isCustomJql ? "Custom JQL" : isSprintFallback ? "Open work" : "Open sprints";
     if (partial) notice = "This dashboard is based on a partial Jira result set.";
-    else if (normalized.length === 0) notice = "No Jira issues were returned for currently open sprints.";
+    else if (normalized.length === 0) notice = isCustomJql
+        ? "No Jira issues were returned for the custom JQL query."
+        : isSprintFallback
+            ? "No open Jira issues were returned for this project."
+            : "No Jira issues were returned for currently open sprints.";
 
     return {
         schemaVersion: 1,
         context: {
             title: "Jira sprint dashboard",
-            scopeLabel: "All visible work items in currently open sprints",
+            scopeLabel,
             site: hostname,
             projectCount: projects.length,
             sprintNames: sprints,
             refreshedAt: fetchedAt,
-            mode: "Open sprints",
+            mode,
         },
         stats: [
             { label: "Total scope", value: normalized.length, tone: "neutral" },
@@ -610,7 +623,9 @@ export function renderDashboardHtml(model) {
         ? `<aside class="notice ${model.quality.stale ? "notice-warning" : ""}" role="status">${escapeHtml(model.quality.notice)}</aside>`
         : "";
     const emptyState = model.stats[0].value === 0
-        ? `<section class="panel empty"><h2>No open-sprint work to display</h2><p>The Jira search completed successfully, but returned no visible issues in currently open sprints.</p></section>`
+        ? (model.context.mode === "Open sprints"
+            ? `<section class="panel empty"><h2>No open-sprint work to display</h2><p>The Jira search completed successfully, but returned no visible issues in currently open sprints.</p></section>`
+            : `<section class="panel empty"><h2>No work to display</h2><p>The Jira search completed successfully, but returned no visible issues for the configured scope.</p></section>`)
         : "";
 
     return `<!doctype html>

@@ -79,6 +79,37 @@ test("uses the first exact search match and its offered model name", async () =>
     assert.equal(calls[0].name, "jira_search_alias_42");
 });
 
+test("runs a custom JQL instead of the open-sprint query", async () => {
+    const jql = "project = DASH AND statusCategory != Done";
+    const { session, calls } = makeSession(async () => success({ issues: [issue("DASH-1")], isLast: true }));
+    const result = await fetchOpenSprintIssues(session, { ...identifiers, jql });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].arguments.jql, jql);
+    assert.deepEqual(result.scope, { jql, custom: true });
+});
+
+test("falls back to open project work when no open sprints exist", async () => {
+    const { session, calls } = makeSession(async (_args, page) => success(page === 1
+        ? { issues: [], isLast: true }
+        : { issues: [issue("DASH-7")], isLast: true }));
+    const result = await fetchOpenSprintIssues(session, { ...identifiers, projectId: "dash" });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].arguments.jql, "project = DASH AND statusCategory != Done ORDER BY priority DESC, Rank ASC");
+    assert.deepEqual(result.issues.map(({ key }) => key), ["DASH-7"]);
+    assert.equal(result.scope.sprintFallback, true);
+    assert.equal(result.scope.projectKey, "DASH");
+});
+
+test("keeps the empty sprint view without a fallback when no project key is usable", async () => {
+    for (const projectId of [undefined, "bad project; key"]) {
+        const { session, calls } = makeSession();
+        const result = await fetchOpenSprintIssues(session, { ...identifiers, projectId });
+        assert.equal(calls.length, 1);
+        assert.equal(result.scope.sprintFallback, false);
+        assert.equal(result.issues.length, 0);
+    }
+});
+
 test("initializes session tools when opening before the first agent turn", async () => {
     const { session, calls } = makeSession();
     let initialized = false;
